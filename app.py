@@ -22,6 +22,9 @@ Routes (all JSON):
     DELETE /api/qr/<id>             delete image + record
     GET    /api/stats               counts by type, storage used
     GET    /api/cleanup             daily cron job: delete expired QR codes
+
+The React website (frontend/, built into public/) is served from here too, see
+``website()`` at the bottom; Vercel's CDN caches its asset files.
 """
 
 import os
@@ -30,7 +33,7 @@ import sys
 import time
 from datetime import UTC, datetime, timedelta
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 
 # Make the shared "common" package next to this file importable on Vercel and locally.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -173,12 +176,16 @@ def log_and_secure(response):
         f'{{"route":"{request.method} {request.path}","status":{response.status_code},'
         f'"durationMs":{took}}}'
     )
-    response.headers["Cache-Control"] = "no-store"
+    response.headers.setdefault("Cache-Control", "no-store")
+    if request.path.startswith("/api/") or response.mimetype == "text/html":
+        response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
 
 
 # -------------------------------------------------------------------- routes
+
+PUBLIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public")
 
 
 @app.get("/api/health")
@@ -334,3 +341,32 @@ def cleanup():
     cloud.delete_files([r["storage_path"] for r in rows])
     cloud.delete_rows([r["id"] for r in rows])
     return jsonify(deleted=len(rows))
+
+
+# ------------------------------------------------------------------- website
+
+
+@app.get("/")
+@app.get("/<path:path>")
+def website(path: str = ""):
+    """Serve the built React app (frontend/ -> public/).
+
+    Real files (JS, CSS, icons) are sent as-is; any other path gets index.html so
+    React Router can show the right page (e.g. opening /app/library directly).
+    """
+    if path.startswith("api/"):
+        raise NotFoundError("No such API route")
+    index_html = os.path.join(PUBLIC_DIR, "index.html")
+    if not os.path.exists(index_html):
+        raise NotFoundError("Website not built. Run: cd frontend && npm run build")
+    full = os.path.realpath(os.path.join(PUBLIC_DIR, path))
+    if path and full.startswith(PUBLIC_DIR + os.sep) and os.path.isfile(full):
+        response = send_from_directory(PUBLIC_DIR, path)
+        if path.startswith("assets/"):
+            # File names contain a content hash, so they can be cached for a year,
+            # by browsers and by Vercel's CDN (s-maxage).
+            response.headers["Cache-Control"] = (
+                "public, max-age=31536000, s-maxage=31536000, immutable"
+            )
+        return response
+    return send_from_directory(PUBLIC_DIR, "index.html", mimetype="text/html")

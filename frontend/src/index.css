@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+/* Dark mode follows the data-theme attribute set in index.html / ThemeToggle. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* ---------------------------------------------------------------- tokens
+   Palette: signal yellow, black, greys, white, cream white.
+   Yellow is always a FILL with black text on it, so it reads in both themes. */
+:root {
+  --bg: #fbf7ec;          /* cream white page */
+  --surface: #ffffff;     /* white cards and panels */
+  --surface-2: #f4efe1;   /* sunken areas, inputs */
+  --line: #e7e0cc;        /* hairlines on cream */
+  --line-strong: #cfc6ad;
+  --text: #000000;
+  --muted: #605d55;       /* warm grey body copy (7:1 on cream) */
+  --faint: #8b877c;
+  --signal: #ffd23f;      /* signal yellow */
+  --signal-strong: #f5c000;
+  --signal-ink: #000000;
+  --signal-soft: #fff3c4;
+  --danger: #b42318;
+  --ok: #1f7a3d;
+  --shadow: 0 1px 0 rgb(0 0 0 / 0.04), 0 12px 32px -12px rgb(60 48 10 / 0.18);
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --bg: #000000;
+  --surface: #121212;
+  --surface-2: #1b1b1b;
+  --line: #262626;
+  --line-strong: #3a3a3a;
+  --text: #ffffff;
+  --muted: #a3a39e;
+  --faint: #73736f;
+  --signal: #ffd23f;
+  --signal-strong: #ffdc66;
+  --signal-ink: #000000;
+  --signal-soft: #2a2312;
+  --danger: #ff8a80;
+  --ok: #7ad69a;
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.04), 0 16px 40px -16px rgb(0 0 0 / 0.8);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-signal: var(--signal);
+  --color-signal-strong: var(--signal-strong);
+  --color-signal-ink: var(--signal-ink);
+  --color-signal-soft: var(--signal-soft);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --shadow-lift: var(--shadow);
+}
+
+/* ---------------------------------------------------------------- base */
+html { background: var(--bg); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+::selection { background: var(--signal); color: #000; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 6px; }
+
+/* Display type: Bricolage at a narrower width and large optical size. */
+.display {
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 82, "opsz" 96;
+  letter-spacing: -0.035em;
+  line-height: 0.95;
+  font-weight: 700;
+}
+
+/* Fine dot grid used behind the hero and the auth panel. */
+.dot-grid {
+  background-image: radial-gradient(color-mix(in oklab, var(--text) 16%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Range input in the studio */
+input[type="range"].range {
+  appearance: none; width: 100%; height: 6px; border-radius: 999px;
+  background: linear-gradient(to right, var(--text) var(--pct, 50%), var(--line) var(--pct, 50%));
+}
+input[type="range"].range::-webkit-slider-thumb {
+  appearance: none; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--signal); border: 2px solid #000; cursor: grab;
+}
+input[type="range"].range::-moz-range-thumb {
+  width: 18px; height: 18px; border-radius: 50%; background: var(--signal); border: 2px solid #000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

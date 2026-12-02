@@ -8,3 +8,5 @@ scripts
 __pycache__
 .env*
 .vercel
+/public
+/frontend/node_modules

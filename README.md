@@ -5,7 +5,8 @@ from user-provided information and stores the generated codes in cloud storage."
 
 **Live site:** https://qrcloud-six.vercel.app
 
-Everything runs on free cloud plans with no credit card: **Vercel** (website + serverless
+The website is a React app with a light and a dark theme (yellow, black, grey,
+white and cream). Everything runs on free cloud plans with no credit card: **Vercel** (website + serverless
 API) and **Supabase** (login, file storage, database).
 
 ---
@@ -43,7 +44,7 @@ flowchart LR
 | Object storage | QR images in a Supabase Storage bucket (built on S3-compatible storage) |
 | Managed database (DBaaS) | Supabase Postgres, table `qr_codes` |
 | Identity as a service | Supabase Auth (sign-up, login, tokens) |
-| CDN / edge | Vercel serves `public/` from its global CDN over HTTPS |
+| CDN / edge | Vercel builds `frontend/` and caches the site's files on its global CDN |
 | Security | Private bucket + expiring signed URLs, Row Level Security, secret key only on the server, per-user isolation, input validation, 8 KB request limit, quota per user |
 | Scheduled jobs | Vercel Cron → `/api/cleanup` |
 | Infrastructure as code | `vercel.json` + `supabase/schema.sql` recreate the whole setup |
@@ -79,8 +80,11 @@ qrcloud/
 │   ├── ids.py             # time-sortable IDs (newest-first without extra indexes)
 │   ├── config.py          # settings from environment variables
 │   └── errors.py          # error types -> HTTP status codes
-├── public/                # the website (plain HTML/CSS/JS, no build step)
-│   ├── index.html  styles.css  app.js
+├── frontend/              # the website: React + Vite + Tailwind, Motion & GSAP animations
+│   ├── src/pages/         # Landing, Auth, app/Studio, app/Library, app/Insights
+│   ├── src/sections/      # landing page sections (Hero, Types, HowItWorks, ...)
+│   ├── src/components/    # QRMatrix (live QR renderer), buttons, fields, toasts, theme
+│   └── src/lib/           # api.js (login + API calls), payloads.js (live preview)
 ├── supabase/schema.sql    # creates the table and the private bucket
 ├── scripts/
 │   ├── setup_database.py  # runs schema.sql against the cloud database
@@ -119,8 +123,11 @@ cd qrcloud
 # Run the tests (offline)
 .venv/bin/python -m pytest -q
 
-# Deploy a new version to the live site
-vercel deploy --prod
+# Work on the website (opens http://localhost:5173, uses the live API)
+cd frontend && npm install && npm run dev
+
+# Deploy: just push to GitHub. Vercel builds the React site and the API.
+git push
 
 # Check the live site end to end
 .venv/bin/python scripts/smoke_test.py https://qrcloud-six.vercel.app

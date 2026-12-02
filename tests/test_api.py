@@ -258,3 +258,18 @@ def test_cleanup_cron(client, cloud):
 def test_unknown_route_is_json_404(client):
     resp = client.get("/api/nope")
     assert resp.status_code == 404 and resp.json["error"]["code"] == "NOT_FOUND"
+
+
+def test_website_is_served_with_deep_links(client, tmp_path, monkeypatch):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<!doctype html><div id=root></div>")
+    (tmp_path / "assets" / "app-123.js").write_text("console.log(1)")
+    monkeypatch.setattr(index, "PUBLIC_DIR", str(tmp_path))
+    for path in ("/", "/login", "/app", "/app/library"):
+        resp = client.get(path)
+        assert resp.status_code == 200 and b"id=root" in resp.data
+        assert resp.headers["Cache-Control"] == "no-store"
+    asset = client.get("/assets/app-123.js")
+    assert asset.data == b"console.log(1)" and "immutable" in asset.headers["Cache-Control"]
+    assert b"id=root" in client.get("/../app.py").data  # no escaping the folder
+    assert client.get("/api/nope").json["error"]["code"] == "NOT_FOUND"
