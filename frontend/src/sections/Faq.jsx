@@ -133,7 +133,7 @@ export default function Faq() {
 
   return (
     <section id="faq" className="mx-auto max-w-[1240px] scroll-mt-24 px-5 pb-28">
-      <div className="grid gap-12 lg:grid-cols-[minmax(0,440px)_1fr] lg:gap-14">
+      <div className="grid gap-12 lg:grid-cols-[minmax(0,470px)_1fr] lg:gap-14">
         {/* ------------------------------------------------ left: intro, search, filters */}
         <div className="lg:sticky lg:top-28 lg:self-start">
           <h2 className="display text-[clamp(2.4rem,5vw,4.2rem)]">Questions, answered.</h2>
@@ -155,7 +155,7 @@ export default function Faq() {
             )}
           </label>
 
-          <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filter by topic">
+          <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Filter by topic">
             {[["All", FAQ.length], ...CATEGORIES.map((c) => [c, counts[c]])].map(([c, n]) => (
               <button
                 key={c}
