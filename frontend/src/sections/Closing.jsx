@@ -12,7 +12,7 @@ export function Cta() {
           <h2 className="display text-[clamp(2.6rem,6vw,5.2rem)]">Your first code takes about ten seconds.</h2>
           <p className="mt-6 max-w-md text-lg text-black/70">Make an account, pick a type, type the content, save. It's in your library from then on.</p>
           <div className="mt-10 flex flex-wrap gap-3">
-            <Link to="/signup"><Button size="lg" className="border-0 bg-black text-white hover:bg-black/85">Create free account</Button></Link>
+            <Link to="/signup"><Button size="lg" variant="black">Create free account</Button></Link>
             <Link to="/login"><Button size="lg" variant="ghost" className="text-black! hover:bg-black/5!">I already have one</Button></Link>
           </div>
         </div>

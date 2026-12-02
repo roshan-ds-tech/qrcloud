@@ -9,6 +9,8 @@ const BUTTON = {
     "bg-signal text-signal-ink shadow-[inset_0_-2px_0_rgb(0_0_0/0.18)] hover:bg-signal-strong active:translate-y-px disabled:bg-surface-2 disabled:text-faint disabled:opacity-100 disabled:shadow-none",
   // Black in light mode, white in dark mode.
   solid: "bg-ink text-bg hover:opacity-90 active:translate-y-px",
+  // Always black, for use on yellow surfaces in either theme.
+  black: "bg-black text-white hover:bg-black/80 active:translate-y-px",
   outline: "border border-line-strong bg-surface text-ink hover:border-ink",
   ghost: "text-muted hover:text-ink hover:bg-surface-2",
   danger: "border border-line-strong bg-surface text-danger hover:border-danger",

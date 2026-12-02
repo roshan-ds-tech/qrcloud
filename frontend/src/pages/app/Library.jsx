@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { Copy, Download, Search, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import QRMatrix from "../../components/QRMatrix";
 import { useToast } from "../../components/Toast";
 import { Button, Segmented } from "../../components/ui";
@@ -124,6 +124,7 @@ function Drawer({ item, onClose, onDeleted }) {
 
 export default function Library() {
   const toast = useToast();
+  const { refreshStats } = useOutletContext();
   const [items, setItems] = useState(null);
   const [nextToken, setNextToken] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -160,7 +161,7 @@ export default function Library() {
           <h1 className="display text-5xl sm:text-6xl">Library</h1>
           <p className="mt-2 text-muted">{items ? `${items.length}${nextToken ? "+" : ""} saved ${items.length === 1 ? "code" : "codes"}` : "Loading your codes"}</p>
         </div>
-        <Link to="/app"><Button variant="primary">New code</Button></Link>
+        <Link to="/app/studio"><Button variant="primary">New code</Button></Link>
       </div>
 
       {items?.length > 0 && (
@@ -194,7 +195,7 @@ export default function Library() {
           <div className="w-28 rotate-6 rounded-2xl bg-signal p-3"><QRMatrix value="Your first code goes here" fg="#000" border={0} className="w-full" title="" /></div>
           <h2 className="display mt-8 text-4xl">Nothing saved yet.</h2>
           <p className="mt-3 max-w-sm text-muted">Codes you save in the studio appear here, ready to download or share.</p>
-          <Link to="/app" className="mt-7"><Button variant="primary" size="lg">Make your first code</Button></Link>
+          <Link to="/app/studio" className="mt-7"><Button variant="primary" size="lg">Make your first code</Button></Link>
         </div>
       ) : (
         <>
@@ -234,7 +235,7 @@ export default function Library() {
             key={selectedItem.qrId}
             item={selectedItem}
             onClose={() => setSelected(null)}
-            onDeleted={(id) => { setSelected(null); setItems((all) => all.filter((i) => i.qrId !== id)); }}
+            onDeleted={(id) => { setSelected(null); setItems((all) => all.filter((i) => i.qrId !== id)); refreshStats(); }}
           />
         )}
       </AnimatePresence>

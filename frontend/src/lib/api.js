@@ -118,3 +118,41 @@ export function startDownload(url) {
   a.click();
   a.remove();
 }
+
+// ---------------------------------------------------------------- account
+
+/** The signed-in user's profile from Supabase Auth (id, email, created_at, ...). */
+export async function getUser() {
+  const { supabaseUrl, supabaseKey } = await loadConfig();
+  const token = await accessToken();
+  const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    headers: { apikey: supabaseKey, Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error("Couldn't load your account.");
+  return res.json();
+}
+
+export async function changePassword(password) {
+  const { supabaseUrl, supabaseKey } = await loadConfig();
+  const token = await accessToken();
+  const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    method: "PUT",
+    headers: { apikey: supabaseKey, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.msg || data.error_description || "Couldn't change the password.");
+}
+
+/** Every saved code (the library holds at most 200), newest first. */
+export async function fetchAllCodes() {
+  const all = [];
+  let token = null;
+  do {
+    const qs = new URLSearchParams({ limit: "50", ...(token && { nextToken: token }) });
+    const page = await api("GET", `/qr?${qs}`);
+    all.push(...page.items);
+    token = page.nextToken;
+  } while (token && all.length < 400);
+  return all;
+}

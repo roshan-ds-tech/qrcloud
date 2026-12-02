@@ -81,7 +81,7 @@ qrcloud/
 │   ├── config.py          # settings from environment variables
 │   └── errors.py          # error types -> HTTP status codes
 ├── frontend/              # the website: React + Vite + Tailwind, Motion & GSAP animations
-│   ├── src/pages/         # Landing, Auth, app/Studio, app/Library, app/Insights
+│   ├── src/pages/         # Landing, Auth, app/Dashboard, app/Studio, app/Library, app/Account
 │   ├── src/sections/      # landing page sections (Hero, Types, HowItWorks, ...)
 │   ├── src/components/    # QRMatrix (live QR renderer), buttons, fields, toasts, theme
 │   └── src/lib/           # api.js (login + API calls), payloads.js (live preview)

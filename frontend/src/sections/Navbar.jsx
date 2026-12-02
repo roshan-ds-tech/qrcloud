@@ -36,7 +36,7 @@ export default function Navbar() {
         <div className="flex items-center gap-2">
           <ThemeToggle />
           {loggedIn ? (
-            <Link to="/app"><Button variant="solid" size="sm" className="h-10 px-4">Open studio</Button></Link>
+            <Link to="/app"><Button variant="solid" size="sm" className="h-10 px-4">Open dashboard</Button></Link>
           ) : (
             <>
               <Link to="/login" className="hidden sm:block"><Button variant="ghost" size="sm" className="h-10">Log in</Button></Link>

@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { AlertTriangle, Check, ChevronDown, Copy, Download, Link2, Minus, Plus, RotateCcw } from "lucide-react";
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { useDeferredValue, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import QRMatrix from "../../components/QRMatrix";
 import { useToast } from "../../components/Toast";
 import { Button, Checkbox, Field, Segmented } from "../../components/ui";
@@ -55,7 +55,9 @@ function TiltCard({ children }) {
 
 export default function Studio() {
   const toast = useToast();
-  const [type, setType] = useState("url");
+  const { refreshStats } = useOutletContext();
+  const [params] = useSearchParams();
+  const [type, setType] = useState(() => (QR_TYPES[params.get("type")] ? params.get("type") : "url"));
   const [values, setValues] = useState(() => Object.fromEntries(Object.keys(QR_TYPES).map((t) => [t, t === "wifi" ? { security: "WPA" } : {}])));
   const [title, setTitle] = useState("");
   const [opt, setOpt] = useState(DEFAULT_OPTIONS);
@@ -85,6 +87,7 @@ export default function Studio() {
     try {
       const result = await api("POST", "/qr", { type, title: title.trim(), data: clean, options: opt });
       setSaved(result);
+      refreshStats();
       toast("Saved to your library");
     } catch (e) {
       toast(e.message, "error");

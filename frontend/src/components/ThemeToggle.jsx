@@ -1,19 +1,14 @@
 import { Moon, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { setPreference, useTheme } from "../lib/theme";
 
 export default function ThemeToggle() {
-  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || "light");
+  const { theme } = useTheme();
   const next = theme === "dark" ? "light" : "dark";
-  const toggle = () => {
-    document.documentElement.dataset.theme = next;
-    try { localStorage.setItem("qrcloud.theme", next); } catch { /* private mode */ }
-    setTheme(next);
-  };
   return (
     <button
       type="button"
-      onClick={toggle}
+      onClick={() => setPreference(next)}
       aria-label={`Switch to ${next} theme`}
       className="relative grid size-10 place-items-center overflow-hidden rounded-full border border-line bg-surface text-ink transition-colors hover:border-ink"
     >
