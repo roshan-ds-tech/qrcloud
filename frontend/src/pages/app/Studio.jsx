@@ -259,7 +259,7 @@ export default function Studio() {
                 <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-muted">{hasContent ? "Live preview" : "Example"}</span>
               </div>
               <div className="overflow-hidden rounded-[22px] ring-1 ring-line">
-                <QRMatrix value={deferredPayload} ec={opt.ec} fg={opt.fg} bg={opt.bg} border={opt.border} rounded={false} animate="ripple" className="block w-full" title="Preview of your QR code" />
+                <QRMatrix value={deferredPayload} ec={opt.ec} fg={opt.fg} bg={opt.bg} border={opt.border} rounded={false} animate="pulse" className="block w-full" title="Preview of your QR code" />
               </div>
 
               <button onClick={() => setShowPayload(!showPayload)} className="mt-4 flex w-full items-center justify-between text-sm text-muted hover:text-ink" aria-expanded={showPayload}>

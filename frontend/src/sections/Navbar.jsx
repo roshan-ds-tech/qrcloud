@@ -18,11 +18,10 @@ export default function Navbar() {
 
   return (
     <header className="fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-5">
-      <motion.nav
-        animate={{ maxWidth: scrolled ? 980 : 1240 }}
-        transition={{ type: "spring", bounce: 0, duration: 0.5 }}
-        className={`mx-auto flex h-16 items-center justify-between gap-4 rounded-full px-3 pl-5 transition-[background-color,border-color,box-shadow] duration-300 ${
-          scrolled ? "border border-line bg-surface/80 shadow-lift backdrop-blur-xl" : "border border-transparent"
+      <nav
+        style={{ maxWidth: scrolled ? 980 : 1240 }}
+        className={`mx-auto flex h-16 items-center justify-between gap-4 rounded-full px-3 pl-5 transition-[max-width,background-color,border-color,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          scrolled ? "border border-line bg-surface/85 shadow-lift backdrop-blur-md" : "border border-transparent"
         }`}
       >
         <Logo />
@@ -47,7 +46,7 @@ export default function Navbar() {
             {open ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
         </div>
-      </motion.nav>
+      </nav>
       <AnimatePresence>
         {open && (
           <motion.ul

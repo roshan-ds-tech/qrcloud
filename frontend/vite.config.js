@@ -7,7 +7,6 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: { outDir: "../public", emptyOutDir: true },
-  server: {
-    proxy: { "/api": { target: "https://qrcloud-six.vercel.app", changeOrigin: true } },
-  },
+  server: { proxy: { "/api": { target: "https://qrcloud-six.vercel.app", changeOrigin: true } } },
+  preview: { proxy: { "/api": { target: "https://qrcloud-six.vercel.app", changeOrigin: true } } },
 });

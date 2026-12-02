@@ -1,11 +1,12 @@
 import clsx from "clsx";
 import { LayoutDashboard, LayoutGrid, LogOut, PenTool, Plus, UserRound } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useState } from "react";
+import { motion } from "motion/react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import Logo from "../../components/Logo";
 import ThemeToggle from "../../components/ThemeToggle";
 import { api, getSession, logout, onSessionChange } from "../../lib/api";
+import { prefetchAppPages } from "../../lib/pages";
 
 export const LIBRARY_LIMIT = 200; // MAX_ITEMS_PER_USER on the server
 
@@ -38,9 +39,20 @@ function StorageMeter({ stats }) {
         <span className="tabular-nums text-muted">{stats ? `${stats.total}/${LIBRARY_LIMIT}` : "–"}</span>
       </div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line">
-        <motion.div className="h-full rounded-full bg-ink" initial={{ width: 0 }} animate={{ width: `${Math.max(used * 100, stats?.total ? 2 : 0)}%` }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }} />
+        <motion.div className="h-full origin-left rounded-full bg-ink" initial={false} animate={{ scaleX: Math.max(used, stats?.total ? 0.02 : 0) }} transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }} />
       </div>
       <p className="mt-2 text-xs text-faint">{stats ? `${(stats.bytes / 1024).toFixed(1)} KB of images stored` : "Loading"}</p>
+    </div>
+  );
+}
+
+function PageSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading">
+      <div className="h-12 w-56 animate-pulse rounded-2xl bg-surface-2" />
+      <div className="grid gap-4 md:grid-cols-3">
+        {[0, 1, 2].map((i) => <div key={i} className="h-40 animate-pulse rounded-[26px] bg-surface-2" />)}
+      </div>
     </div>
   );
 }
@@ -55,6 +67,7 @@ export default function AppShell() {
   // Sidebar numbers; pages call refreshStats() after saving or deleting.
   const refreshStats = useCallback(() => api("GET", "/stats").then(setStats).catch(() => {}), []);
   useEffect(() => { if (session) refreshStats(); }, [session, refreshStats]);
+  useEffect(prefetchAppPages, []);
 
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   const current = NAV.find((n) => (n.end ? location.pathname === n.to : location.pathname.startsWith(n.to))) ?? NAV[0];
@@ -102,7 +115,7 @@ export default function AppShell() {
 
       {/* ------------------------------------------------ main column */}
       <div className="min-w-0">
-        <header className="sticky top-0 z-40 border-b border-line bg-bg/80 backdrop-blur-xl">
+        <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur-md">
           <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-8">
             <div className="flex items-center gap-3">
               <span className="lg:hidden"><Logo to="/app" /></span>
@@ -118,16 +131,19 @@ export default function AppShell() {
         </header>
 
         <main className="mx-auto max-w-[1280px] px-4 pt-8 pb-28 sm:px-8 lg:pb-16">
-          <AnimatePresence mode="wait">
-            <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }}>
+          {/* Pages fade in; no exit animation, so a page change never waits on the
+              old page. A page that is still downloading shows a skeleton here,
+              so the sidebar and header always stay on screen. */}
+          <Suspense fallback={<PageSkeleton />}>
+            <motion.div key={location.pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: "easeOut" }}>
               <Outlet context={{ session, stats, refreshStats }} />
             </motion.div>
-          </AnimatePresence>
+          </Suspense>
         </main>
       </div>
 
       {/* ------------------------------------------------ bottom tabs (phone/tablet) */}
-      <nav aria-label="Main" className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-4 rounded-full border border-line bg-surface/90 p-1.5 shadow-lift backdrop-blur-xl lg:hidden">
+      <nav aria-label="Main" className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-4 rounded-full border border-line bg-surface/95 p-1.5 shadow-lift backdrop-blur-md lg:hidden">
         {NAV.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => clsx("flex flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-semibold", isActive ? "bg-signal text-black" : "text-muted")}>
             <n.icon className="size-5" /> {n.label}

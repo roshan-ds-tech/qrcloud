@@ -28,7 +28,7 @@ function DamageWidget() {
       <Segmented size="sm" layoutId="spec-ec" value={ec} onChange={setEc} options={[["L", "Low"], ["M", "Medium"], ["Q", "High"], ["H", "Highest"]]} className="self-start" />
       <div className="relative mx-auto mt-8 w-full max-w-[340px]">
         <div className="rounded-[26px] bg-white p-5 ring-1 ring-black/5">
-          <QRMatrix value={SAMPLE} ec={ec} fg="#000" border={0} animate="ripple" className="w-full" title={`QR code at ${EC[ec]}% error correction`} />
+          <QRMatrix value={SAMPLE} ec={ec} fg="#000" border={0} animate="pulse" className="w-full" title={`QR code at ${EC[ec]}% error correction`} />
         </div>
         <motion.div
           className="absolute top-1/2 left-1/2 grid place-items-center rounded-2xl bg-signal text-center font-display font-bold text-black shadow-lg ring-1 ring-black/10"
@@ -53,8 +53,8 @@ function SizeWidget() {
   return (
     <Widget className="lg:col-span-3" title="Size" note="From 128 to 1024 pixels wide. Bigger is better for print.">
       <div className="flex items-end gap-6">
-        <div className="grid size-28 shrink-0 place-items-center rounded-2xl border border-dashed border-line-strong">
-          <motion.div animate={{ width: `${20 + (pct / 100) * 80}%` }} transition={{ type: "spring", bounce: 0, duration: 0.3 }} className="aspect-square rounded-md bg-white p-[4%] ring-1 ring-black/5">
+        <div className="grid size-28 shrink-0 place-items-center rounded-2xl border border-dashed border-line-strong p-1">
+          <motion.div animate={{ scale: 0.2 + (pct / 100) * 0.8 }} transition={{ type: "spring", bounce: 0, duration: 0.3 }} className="aspect-square w-full rounded-md bg-white p-[4%] ring-1 ring-black/5">
             <QRMatrix value={SAMPLE} fg="#000" border={0} className="size-full" title="" />
           </motion.div>
         </div>
@@ -149,7 +149,7 @@ function LibraryWidget() {
     <Widget className="lg:col-span-2" title="Your library" note="Up to 200 codes per account. Each one is kept for 90 days, then cleaned up for you.">
       <div ref={ref} className="mt-auto">
         <div className="relative h-2 rounded-full bg-surface-2">
-          <motion.div className="absolute inset-y-0 left-0 rounded-full bg-ink" initial={{ width: 0 }} animate={{ width: inView ? "100%" : 0 }} transition={{ duration: 1.6, ease: [0.22, 1, 0.36, 1] }} />
+          <motion.div className="absolute inset-0 origin-left rounded-full bg-ink" initial={{ scaleX: 0 }} animate={{ scaleX: inView ? 1 : 0 }} transition={{ duration: 1.4, ease: [0.22, 1, 0.36, 1] }} />
           {[0, 50, 100].map((x) => <span key={x} className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink bg-signal" style={{ left: `${x}%` }} />)}
         </div>
         <div className="mt-4 grid grid-cols-3 text-sm">

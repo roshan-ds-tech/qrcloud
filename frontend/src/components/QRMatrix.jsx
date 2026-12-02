@@ -1,21 +1,28 @@
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import QRCode from "qrcode";
-import { useMemo, useRef } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 
 gsap.registerPlugin(useGSAP);
 
 const reduceMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Rounded square as an SVG sub-path (one module of the code). */
+const roundRect = (x, y, s, r) =>
+  `M${x + r} ${y}h${s - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${s - 2 * r}a${r} ${r} 0 0 1 -${r} ${r}h-${s - 2 * r}a${r} ${r} 0 0 1 -${r} -${r}v-${s - 2 * r}a${r} ${r} 0 0 1 ${r} -${r}z`;
+
 /**
- * Draws a real, scannable QR code as SVG, one <rect> per dark module, so GSAP can
- * animate the modules individually.
+ * A real, scannable QR code drawn as SVG.
  *
- *   animate="assemble"  modules fly in from scattered positions (first load)
- *   animate="ripple"    modules pop in when the content changes (typing)
+ * For speed, all modules are drawn as ONE <path> (a single DOM node), so changing
+ * the content is cheap. Only the first-load "assemble" animation draws modules as
+ * separate <rect>s so GSAP can fly them in; afterwards it switches to the path.
+ *
+ *   animate="assemble"  modules fly in on first load, then a quick pulse on changes
+ *   animate="pulse"     a quick pulse when the content changes
  */
-export default function QRMatrix({
+function QRMatrix({
   value,
   ec = "M",
   fg = "#000000",
@@ -28,7 +35,8 @@ export default function QRMatrix({
   title = "QR code",
 }) {
   const ref = useRef(null);
-  const firstRun = useRef(true);
+  const [assembling, setAssembling] = useState(() => animate === "assemble" && !reduceMotion());
+  const firstValue = useRef(true);
 
   const matrix = useMemo(() => {
     try {
@@ -39,51 +47,54 @@ export default function QRMatrix({
     }
   }, [value, ec]);
 
-  const { cells, finders } = useMemo(() => {
-    if (!matrix) return { cells: [], finders: [] };
+  const { cells, path, finders } = useMemo(() => {
+    if (!matrix) return { cells: [], path: "", finders: [] };
     const n = matrix.size;
     const inFinder = (r, c) => (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
     const out = [];
+    let d = "";
     for (let r = 0; r < n; r++)
       for (let c = 0; c < n; c++)
-        if (matrix.data[r * n + c] && !inFinder(r, c)) out.push([c + border, r + border]);
-    return { cells: out, finders: [[border, border], [n - 7 + border, border], [border, n - 7 + border]] };
-  }, [matrix, border]);
+        if (matrix.data[r * n + c] && !inFinder(r, c)) {
+          const x = c + border, y = r + border;
+          out.push([x, y]);
+          d += rounded ? roundRect(x + 0.02, y + 0.02, 0.96, 0.2) : `M${x} ${y}h1v1h-1z`;
+        }
+    return { cells: out, path: d, finders: [[border, border], [n - 7 + border, border], [border, n - 7 + border]] };
+  }, [matrix, border, rounded]);
 
+  // First load: fly the modules in, then swap to the single-path version.
   useGSAP(
     () => {
-      if (!animate || reduceMotion() || !ref.current) return;
-      const mods = ref.current.querySelectorAll(".m");
-      const corners = ref.current.querySelectorAll(".f");
-      if (animate === "assemble" && firstRun.current) {
-        const tl = gsap.timeline();
-        tl.from(corners, { scale: 0, rotate: -90, transformOrigin: "50% 50%", duration: 0.7, ease: "back.out(1.6)", stagger: 0.08 });
-        tl.from(
-          mods,
-          {
-            opacity: 0,
-            x: () => gsap.utils.random(-14, 14),
-            y: () => gsap.utils.random(-14, 14),
-            scale: 0.2,
-            transformOrigin: "50% 50%",
-            duration: 0.9,
-            ease: "expo.out",
-            stagger: { amount: 0.9, from: "random" },
-          },
-          0.15,
-        );
-      } else if (!firstRun.current) {
-        gsap.from(mods, {
-          scale: 0,
+      if (!assembling || !ref.current) return;
+      const tl = gsap.timeline({ onComplete: () => setAssembling(false) });
+      tl.from(ref.current.querySelectorAll(".f"), { scale: 0, rotate: -90, transformOrigin: "50% 50%", duration: 0.6, ease: "back.out(1.6)", stagger: 0.07 });
+      tl.from(
+        ref.current.querySelectorAll(".m"),
+        {
+          opacity: 0,
+          x: () => gsap.utils.random(-12, 12),
+          y: () => gsap.utils.random(-12, 12),
+          scale: 0.2,
           transformOrigin: "50% 50%",
-          duration: 0.45,
-          ease: "back.out(2)",
-          stagger: { amount: 0.35, from: "center" },
-        });
-      }
-      firstRun.current = false;
+          duration: 0.8,
+          ease: "expo.out",
+          stagger: { amount: 0.6, from: "random" },
+        },
+        0.1,
+      );
     },
-    { scope: ref, dependencies: [cells] },
+    { scope: ref, dependencies: [] },
+  );
+
+  // Content changed: one quick pulse on the whole code (a single element, cheap).
+  useGSAP(
+    () => {
+      if (firstValue.current) { firstValue.current = false; return; }
+      if (!animate || assembling || reduceMotion() || !ref.current) return;
+      gsap.fromTo(ref.current, { opacity: 0.45, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.25, ease: "power2.out", overwrite: true, transformOrigin: "50% 50%" });
+    },
+    { dependencies: [path] },
   );
 
   if (!matrix) {
@@ -95,17 +106,20 @@ export default function QRMatrix({
   }
 
   const total = matrix.size + border * 2;
-  const r = rounded ? 0.2 : 0;
   const finderColor = finder ?? fg;
 
   return (
     <svg ref={ref} viewBox={`0 0 ${total} ${total}`} className={className} role="img" aria-label={title} shapeRendering={rounded ? "geometricPrecision" : "crispEdges"}>
       {bg !== "transparent" && <rect width={total} height={total} fill={bg} />}
-      <g fill={fg}>
-        {cells.map(([x, y]) => (
-          <rect key={`${x}-${y}`} className="m" x={rounded ? x + 0.02 : x} y={rounded ? y + 0.02 : y} width={rounded ? 0.96 : 1} height={rounded ? 0.96 : 1} rx={r} />
-        ))}
-      </g>
+      {assembling ? (
+        <g fill={fg}>
+          {cells.map(([x, y]) => (
+            <rect key={`${x}-${y}`} className="m" x={x + 0.02} y={y + 0.02} width={0.96} height={0.96} rx={0.2} />
+          ))}
+        </g>
+      ) : (
+        <path d={path} fill={fg} />
+      )}
       {finders.map(([x, y]) => (
         <g key={`${x}-${y}`} className="f" fill={finderColor}>
           <path
@@ -120,3 +134,6 @@ export default function QRMatrix({
     </svg>
   );
 }
+
+// Many codes on a page never change; skip re-rendering them when the parent does.
+export default memo(QRMatrix);

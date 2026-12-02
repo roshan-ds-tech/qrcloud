@@ -133,14 +133,14 @@ function PhoneFrame({ type }) {
           <span className="absolute left-1/2 top-2 h-[18px] w-[70px] -translate-x-1/2 rounded-full bg-black" />
           <span className="flex items-center gap-1"><Signal className="size-3" /><BatteryFull className="size-3.5" /></span>
         </div>
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence initial={false}>
           <motion.div
             key={type}
-            initial={{ opacity: 0, y: 14, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute inset-x-0 top-8 bottom-4"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, transition: { duration: 0.12 } }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute inset-x-0 top-8 bottom-4 bg-white will-change-transform"
           >
             <Screen type={type} />
           </motion.div>
@@ -211,9 +211,9 @@ export default function Types() {
                 {on && auto && (
                   <motion.span
                     key={`${key}-progress`}
-                    className="absolute bottom-0 left-0 h-[3px] bg-ink"
-                    initial={{ width: "0%" }}
-                    animate={{ width: "100%" }}
+                    className="absolute inset-x-0 bottom-0 h-[3px] origin-left bg-ink"
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
                     transition={{ duration: CYCLE_MS / 1000, ease: "linear" }}
                   />
                 )}
@@ -228,17 +228,16 @@ export default function Types() {
           <div className="relative grid items-center gap-10 md:grid-cols-[1fr_auto_1fr]">
             <div className="flex flex-col items-center gap-5">
               <div className="w-full max-w-[260px] rounded-[30px] bg-signal p-5 shadow-[0_30px_60px_-30px_rgb(120_90_0/0.6)]">
-                <QRMatrix value={payload} fg="#000" border={0} animate="ripple" className="w-full" title={`${t.label} example QR code`} />
+                <QRMatrix value={payload} fg="#000" border={0} animate="pulse" className="w-full" title={`${t.label} example QR code`} />
               </div>
               <div className="w-full max-w-[300px] text-center">
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div key={active} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
+                <motion.div key={active} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
                     <p className="font-display text-2xl font-bold [font-variation-settings:'wdth'_85]">{OUTCOME[active]}</p>
                     <p className="mt-2 line-clamp-2 font-mono text-xs break-all text-faint" title="The exact text inside the code">
                       {payload.replace(/\r\n/g, " ↵ ")}
                     </p>
                   </motion.div>
-                </AnimatePresence>
+                
               </div>
             </div>
 
@@ -248,9 +247,9 @@ export default function Types() {
                 {!reduce && (
                   <motion.span
                     key={active}
-                    className="absolute -top-[5px] size-[11px] rounded-full bg-signal ring-2 ring-ink"
-                    initial={{ left: "0%", opacity: 0 }}
-                    animate={{ left: ["0%", "90%"], opacity: [0, 1, 1, 0] }}
+                    className="absolute -top-[5px] left-0 size-[11px] rounded-full bg-signal ring-2 ring-ink"
+                    initial={{ x: 0, opacity: 0 }}
+                    animate={{ x: [0, 84], opacity: [0, 1, 1, 0] }}
                     transition={{ duration: 1.1, ease: "easeInOut", repeat: Infinity, repeatDelay: 0.6 }}
                   />
                 )}

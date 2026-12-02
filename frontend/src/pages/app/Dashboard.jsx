@@ -77,10 +77,11 @@ function ActivityChart({ days }) {
           {days.map((d, i) => (
             <div key={d.key} className="group relative flex h-full flex-1 flex-col justify-end pb-6" onPointerEnter={() => setHover(i)}>
               <motion.div
-                className={clsx("mx-auto w-full max-w-[28px] rounded-t-[4px] transition-colors", d.count ? (hover === i ? "bg-signal" : "bg-ink") : "bg-line")}
-                initial={{ height: 0 }}
-                animate={{ height: d.count ? `${(d.count / max) * 100}%` : 3 }}
-                transition={{ duration: 0.7, delay: i * 0.03, ease: [0.22, 1, 0.36, 1] }}
+                className={clsx("mx-auto w-full max-w-[28px] origin-bottom rounded-t-[4px] transition-colors", d.count ? (hover === i ? "bg-signal" : "bg-ink") : "bg-line")}
+                style={{ height: d.count ? `${(d.count / max) * 100}%` : 3 }}
+                initial={{ scaleY: 0 }}
+                animate={{ scaleY: 1 }}
+                transition={{ duration: 0.6, delay: i * 0.02, ease: [0.22, 1, 0.36, 1] }}
               />
               <span className={clsx("absolute bottom-0 left-1/2 -translate-x-1/2 text-[10px] whitespace-nowrap", i % 2 || i === days.length - 1 ? "text-faint" : "invisible sm:visible sm:text-faint")}>
                 {i === days.length - 1 ? "Today" : d.short}
@@ -117,7 +118,7 @@ function TypeMix({ counts, total }) {
                 <span className="tabular-nums text-muted">{n}{total ? <span className="ml-1.5 text-faint">{Math.round((n / total) * 100)}%</span> : null}</span>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-                <motion.div className="h-full rounded-full bg-ink" initial={{ width: 0 }} animate={{ width: `${(n / max) * 100}%` }} transition={{ duration: 0.7, delay: 0.1 + i * 0.04, ease: [0.22, 1, 0.36, 1] }} />
+                <motion.div className="h-full origin-left rounded-full bg-ink" style={{ width: `${(n / max) * 100}%` }} initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.6, delay: 0.1 + i * 0.03, ease: [0.22, 1, 0.36, 1] }} />
               </div>
             </li>
           );

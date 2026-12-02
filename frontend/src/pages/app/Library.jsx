@@ -200,12 +200,12 @@ export default function Library() {
       ) : (
         <>
           {visible.length === 0 && <p className="py-16 text-center text-muted">No codes match “{query}”. <button className="font-medium text-ink underline" onClick={() => { setQuery(""); setFilter("all"); }}>Clear search</button></p>}
-          <motion.ul layout className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             <AnimatePresence>
               {visible.map((item) => {
                 const Icon = QR_TYPES[item.type]?.icon;
                 return (
-                  <motion.li key={item.qrId} layout initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.2 }}>
+                  <motion.li key={item.qrId} layout="position" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.2 }}>
                     <button onClick={() => setSelected(item.qrId)} className="group block w-full rounded-[24px] border border-line bg-surface p-3 text-left transition-[border-color,box-shadow] hover:border-line-strong hover:shadow-lift">
                       <div className="overflow-hidden rounded-[18px] bg-white p-3">
                         <QrImage item={item} className="aspect-square w-full object-contain transition-transform duration-300 group-hover:scale-[1.03]" />
@@ -220,7 +220,7 @@ export default function Library() {
                 );
               })}
             </AnimatePresence>
-          </motion.ul>
+          </ul>
           {nextToken && (
             <div className="mt-10 text-center">
               <Button loading={loadingMore} onClick={async () => { setLoadingMore(true); try { await load(nextToken); } catch (e) { toast(e.message, "error"); } finally { setLoadingMore(false); } }}>Load more</Button>

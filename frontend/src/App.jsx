@@ -3,13 +3,16 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ToastProvider } from "./components/Toast";
 import Landing from "./pages/Landing";
 
-// The landing page loads first; the app pages download only when someone opens them.
-const Auth = lazy(() => import("./pages/Auth"));
-const AppShell = lazy(() => import("./pages/app/AppShell"));
-const Dashboard = lazy(() => import("./pages/app/Dashboard"));
-const Studio = lazy(() => import("./pages/app/Studio"));
-const Library = lazy(() => import("./pages/app/Library"));
-const Account = lazy(() => import("./pages/app/Account"));
+import { loadAccount, loadAppShell, loadAuth, loadDashboard, loadLibrary, loadStudio } from "./lib/pages";
+
+// The landing page loads first; the app pages download only when needed
+// (and AppShell prefetches them all in the background after login).
+const Auth = lazy(loadAuth);
+const AppShell = lazy(loadAppShell);
+const Dashboard = lazy(loadDashboard);
+const Studio = lazy(loadStudio);
+const Library = lazy(loadLibrary);
+const Account = lazy(loadAccount);
 
 export default function App() {
   return (
