@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QRCloud</title>
+  <meta name="description" content="Generate QR codes and store them in the cloud.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h2v1H6zM5 7h1v1H5z' fill='%232547d0'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#generate" aria-label="QRCloud home">
+      <svg viewBox="0 0 8 8" aria-hidden="true"><path d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h2v1H6zM5 7h1v1H5z"/></svg>
+      QRCloud
+    </a>
+    <nav id="nav" hidden>
+      <a href="#generate">Generate</a>
+      <a href="#gallery">My QR codes</a>
+      <a href="#stats">Stats</a>
+      <button id="logout" class="link">Log out</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ============ Log in / sign up ============ -->
+    <section id="view-auth" class="view narrow" hidden>
+      <h1>Your QR codes, stored in the cloud</h1>
+      <p class="muted">Create QR codes for links, Wi-Fi, contacts and more. They're saved to private cloud storage, so you can download or share them later.</p>
+      <div class="card">
+        <div class="tabs" role="tablist">
+          <button role="tab" id="tab-login" aria-selected="true">Log in</button>
+          <button role="tab" id="tab-signup" aria-selected="false">Sign up</button>
+        </div>
+        <form id="auth-form" novalidate>
+          <label>E-mail <input name="email" type="email" autocomplete="email" required></label>
+          <label>Password <input name="password" type="password" autocomplete="current-password" minlength="8" required></label>
+          <p class="hint" id="pw-hint" hidden>At least 8 characters.</p>
+          <button class="primary" type="submit" id="auth-submit">Log in</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ============ Generate ============ -->
+    <section id="view-generate" class="view" hidden>
+      <h1>Generate a QR code</h1>
+      <div class="split">
+        <form id="gen-form" class="card" novalidate>
+          <fieldset>
+            <legend>What should it contain?</legend>
+            <div class="chips" id="type-chips"></div>
+          </fieldset>
+          <div id="type-fields"></div>
+          <label>Title <span class="muted">(optional, for your gallery)</span>
+            <input name="title" maxlength="60" placeholder="e.g. Office Wi-Fi">
+          </label>
+          <details>
+            <summary>Style options</summary>
+            <div class="grid2">
+              <label>Size <output id="size-out">512 px</output>
+                <input name="size" type="range" min="128" max="1024" step="32" value="512">
+              </label>
+              <label>Error correction
+                <select name="ec">
+                  <option value="L">Low (7%)</option>
+                  <option value="M" selected>Medium (15%)</option>
+                  <option value="Q">Quartile (25%)</option>
+                  <option value="H">High (30%)</option>
+                </select>
+              </label>
+              <label>Foreground <input name="fg" type="color" value="#000000"></label>
+              <label>Background <input name="bg" type="color" value="#ffffff"></label>
+              <label>Format
+                <select name="format"><option value="png">PNG</option><option value="svg">SVG</option></select>
+              </label>
+              <label>Border <input name="border" type="number" min="0" max="10" value="4"></label>
+            </div>
+            <p class="warn" id="contrast-warn" hidden>Low contrast: phones may not be able to scan this.</p>
+          </details>
+          <button class="primary" type="submit" id="gen-submit">Generate &amp; save</button>
+        </form>
+
+        <div class="card result" id="result" aria-live="polite">
+          <div class="placeholder" id="result-empty">
+            <svg viewBox="0 0 8 8" aria-hidden="true"><path d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h2v1H6zM5 7h1v1H5z"/></svg>
+            <p>Your QR code will appear here.</p>
+          </div>
+          <div id="result-body" hidden>
+            <img id="result-img" alt="Generated QR code">
+            <p class="result-title" id="result-title"></p>
+            <p class="muted small" id="result-preview"></p>
+            <ul class="warn" id="result-warnings"></ul>
+            <div class="row">
+              <button id="result-download">Download</button>
+              <button id="result-share">Copy share link</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Gallery ============ -->
+    <section id="view-gallery" class="view" hidden>
+      <h1>My QR codes</h1>
+      <div class="gallery" id="gallery"></div>
+      <div class="empty" id="gallery-empty" hidden>
+        <p>No QR codes yet.</p>
+        <a class="button primary" href="#generate">Generate your first one</a>
+      </div>
+      <button id="load-more" hidden>Load more</button>
+    </section>
+
+    <!-- ============ Stats ============ -->
+    <section id="view-stats" class="view" hidden>
+      <h1>Stats</h1>
+      <div class="kpis">
+        <div class="card kpi"><span class="kpi-num" id="stat-total">–</span><span class="muted">QR codes stored</span></div>
+        <div class="card kpi"><span class="kpi-num" id="stat-bytes">–</span><span class="muted">Cloud storage used</span></div>
+      </div>
+      <div class="card">
+        <h2>By type</h2>
+        <div id="stat-bars" class="bars"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <template id="card-template">
+    <article class="card qr-card">
+      <img loading="lazy" alt="">
+      <div class="qr-meta">
+        <span class="badge"></span>
+        <strong class="qr-title"></strong>
+        <span class="muted small qr-date"></span>
+      </div>
+      <div class="row">
+        <button data-act="download">Download</button>
+        <button data-act="share">Share</button>
+        <button data-act="delete" class="danger">Delete</button>
+      </div>
+    </article>
+  </template>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

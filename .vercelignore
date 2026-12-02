@@ -1,0 +1,10 @@
+legacy-aws
+tests
+.venv
+.tools-venv
+docs
+scripts
+*.pyc
+__pycache__
+.env*
+.vercel

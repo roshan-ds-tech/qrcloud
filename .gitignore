@@ -1,0 +1,10 @@
+.venv/
+.tools-venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.vercel/
+.env*
+.DS_Store
+.vercel

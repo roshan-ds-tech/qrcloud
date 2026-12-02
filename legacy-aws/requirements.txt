@@ -1,0 +1,3 @@
+# Runtime dependencies packaged into the Lambda functions.
+# segno is pure Python (no native wheels), so it runs on Lambda without a layer.
+segno==1.6.6

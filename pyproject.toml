@@ -1,0 +1,28 @@
+[project]
+name = "qrcloud"
+version = "0.1.0"
+description = "Serverless Cloud-Based QR Code Generator on Vercel + Supabase (Cloud Computing mini project #24)"
+requires-python = ">=3.12"
+# Installed by Vercel on deploy (keep in sync with requirements.txt).
+dependencies = ["flask==3.1.2", "requests==2.32.5", "segno==1.6.6"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".tools-venv", "legacy-aws"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = ["S101"]  # asserts are fine in tests
+
+[tool.ruff.lint.isort]
+known-first-party = ["common", "app"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests parse SVG that our own code just generated, so it is trusted input.
+"tests/**" = ["S314", "S105", "S106", "S107"]

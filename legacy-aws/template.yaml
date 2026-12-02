@@ -1,0 +1,482 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  QRCloud - Serverless Cloud-Based QR Code Generator (Cloud Computing mini project #24).
+  Generates QR codes from user input with AWS Lambda and stores them in Amazon S3,
+  with metadata in DynamoDB, users in Cognito and an API Gateway HTTP API in front.
+
+# ---------------------------------------------------------------------------
+# Parameters: the only values that differ between environments (dev / prod).
+# ---------------------------------------------------------------------------
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [dev, prod]
+    Default: dev
+    Description: Deployment stage. prod turns on backups and disables test-only login flows.
+  AllowedOrigin:
+    Type: String
+    Default: "*"
+    Description: >
+      Origin allowed by CORS on the API and the QR bucket. Use "*" for the first deploy,
+      then the CloudFront URL (https://dxxxx.cloudfront.net) once the frontend exists.
+  RetentionDays:
+    Type: Number
+    Default: 90
+    MinValue: 1
+    MaxValue: 3650
+    Description: Days a QR code is kept before DynamoDB TTL expires its record.
+  ObjectExpiryDays:
+    Type: Number
+    Default: 97
+    MinValue: 31
+    MaxValue: 3660
+    Description: >
+      Safety-net S3 lifecycle expiry for QR images. Keep it a few days above RetentionDays,
+      because the TTL cleanup function normally deletes images first.
+
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+
+# ---------------------------------------------------------------------------
+# Settings shared by every Lambda function.
+# ---------------------------------------------------------------------------
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [arm64]        # Graviton: ~20% cheaper per GB-second than x86
+    MemorySize: 256
+    Timeout: 10
+    Tracing: Active               # AWS X-Ray traces for every request
+    Layers:
+      - !Ref CommonLayer
+    Environment:
+      Variables:
+        QR_BUCKET: !Ref QrBucket
+        TABLE_NAME: !Ref QrTable
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
+        TTL_DAYS: !Ref RetentionDays
+        PRESIGN_SECONDS: "900"
+        MAX_PAYLOAD_CHARS: "1000"
+        MAX_ITEMS_PER_USER: "200"
+        LOG_LEVEL: !If [IsProd, INFO, DEBUG]
+    Tags:
+      Project: QRCloud
+      Stage: !Ref Stage
+
+Resources:
+  # =========================================================================
+  # STORAGE
+  # =========================================================================
+
+  # Private bucket holding the generated QR images (the core requirement of #24).
+  # Nobody can read it directly; the API hands out short-lived presigned URLs.
+  QrBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete         # student project: `sam delete` should clean up fully
+    UpdateReplacePolicy: Delete
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256 # SSE-S3, free encryption at rest
+            BucketKeyEnabled: true
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced   # disables ACLs entirely
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Ref AllowedOrigin]
+            AllowedMethods: [GET, HEAD]
+            AllowedHeaders: ["*"]
+            MaxAge: 3600
+      LifecycleConfiguration:
+        Rules:
+          - Id: TierThenExpireQrImages
+            Status: Enabled
+            Prefix: qr/
+            # Storage tiering demo. Note: by default S3 does not transition objects
+            # smaller than 128 KB, so typical ~5 KB PNGs stay in STANDARD; large
+            # high-resolution SVG/PNG codes move to the cheaper Infrequent Access tier.
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+            ExpirationInDays: !Ref ObjectExpiryDays
+          - Id: AbortIncompleteUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+      Tags:
+        - Key: Project
+          Value: QRCloud
+
+  # Refuse any request to the bucket that is not over HTTPS.
+  QrBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref QrBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt QrBucket.Arn
+              - !Sub "${QrBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  # Metadata for each QR code. PK = Cognito user id, SK = time-sortable QR id,
+  # so "list my QR codes, newest first" is one cheap Query.
+  QrTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST   # on-demand: no capacity planning, pay per request
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: qrId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: qrId
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      # Expired (TTL-deleted) records flow through this stream to the cleanup
+      # function, which deletes the matching image from S3.
+      StreamSpecification:
+        StreamViewType: OLD_IMAGE
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [IsProd, true, false]
+      # Encryption at rest is always on (AWS-owned key, no extra cost).
+      Tags:
+        - Key: Project
+          Value: QRCloud
+
+  # =========================================================================
+  # IDENTITY (Cognito)
+  # =========================================================================
+
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      UserPoolName: !Sub "qrcloud-${Stage}-users"
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+          TemporaryPasswordValidityDays: 7
+      Schema:
+        - Name: email
+          AttributeDataType: String
+          Required: true
+          Mutable: true
+      UserPoolTags:
+        Project: QRCloud
+
+  # Public client used by the browser app (a browser cannot keep a secret).
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: !Sub "qrcloud-${Stage}-web"
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      ExplicitAuthFlows: !If
+        - IsProd
+        - [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+        # dev only: plain password flow so smoke-test scripts can log in with the CLI.
+        - [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH, ALLOW_USER_PASSWORD_AUTH]
+      IdTokenValidity: 1
+      AccessTokenValidity: 1
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        IdToken: hours
+        AccessToken: hours
+        RefreshToken: days
+
+  # =========================================================================
+  # API (API Gateway HTTP API + Cognito JWT authorizer)
+  # =========================================================================
+
+  ApiAccessLogs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/qrcloud/${Stage}/api-access"
+      RetentionInDays: 14
+
+  QrHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Description: QRCloud REST-style API
+      # Every route requires a valid Cognito JWT unless it opts out explicitly.
+      Auth:
+        DefaultAuthorizer: CognitoJwt
+        Authorizers:
+          CognitoJwt:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}"
+              audience:
+                - !Ref UserPoolClient
+      CorsConfiguration:
+        AllowOrigins: [!Ref AllowedOrigin]
+        AllowMethods: [GET, POST, DELETE, OPTIONS]
+        AllowHeaders: [Authorization, Content-Type]
+        MaxAge: 600
+      # Throttling protects the free tier / budget from abuse (excess requests get 429).
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+      AccessLogSettings:
+        DestinationArn: !GetAtt ApiAccessLogs.Arn
+        Format: >-
+          {"requestId":"$context.requestId","ip":"$context.identity.sourceIp",
+          "time":"$context.requestTime","method":"$context.httpMethod",
+          "route":"$context.routeKey","status":"$context.status",
+          "latencyMs":"$context.responseLatency","integrationError":"$context.integrationErrorMessage",
+          "user":"$context.authorizer.claims.sub"}
+      Tags:
+        Project: QRCloud
+
+  # =========================================================================
+  # COMPUTE (Lambda layer + functions)
+  # =========================================================================
+
+  # Shared code (validation, payload builders, QR rendering, segno) packaged once
+  # as a Lambda Layer and attached to every function via Globals.
+  CommonLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: !Sub "qrcloud-${Stage}-common"
+      Description: QRCloud shared code + segno
+      ContentUri: backend/layer/
+      CompatibleRuntimes: [python3.12]
+      CompatibleArchitectures: [arm64]
+      RetentionPolicy: Delete
+    Metadata:
+      BuildMethod: python3.12
+      BuildArchitecture: arm64
+
+  # POST /qr - validate input, render QR, store image in S3, store metadata.
+  GenerateQrFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Generate a QR code and store it in S3
+      CodeUri: backend/functions/generate_qr/
+      Handler: app.handler
+      Events:
+        Create:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref QrHttpApi
+            Path: /qr
+            Method: POST
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              # GetObject is needed to presign the download URL;
+              # DeleteObject rolls back the upload if the DB write fails.
+              Action: [s3:PutObject, s3:GetObject, s3:DeleteObject]
+              Resource: !Sub "${QrBucket.Arn}/qr/*"
+            - Effect: Allow
+              Action: [dynamodb:PutItem, dynamodb:Query]   # Query = per-user quota count
+              Resource: !GetAtt QrTable.Arn
+
+  # GET /qr - list the caller's QR codes, newest first, paginated.
+  ListQrFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: List the caller's QR codes
+      CodeUri: backend/functions/list_qr/
+      Handler: app.handler
+      Events:
+        List:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref QrHttpApi
+            Path: /qr
+            Method: GET
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub "${QrBucket.Arn}/qr/*"
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource: !GetAtt QrTable.Arn
+
+  # GET /qr/{qrId} - one QR code's metadata + presigned view/download URL.
+  GetQrFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Get one QR code with a presigned URL
+      CodeUri: backend/functions/get_qr/
+      Handler: app.handler
+      Events:
+        Get:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref QrHttpApi
+            Path: /qr/{qrId}
+            Method: GET
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub "${QrBucket.Arn}/qr/*"
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource: !GetAtt QrTable.Arn
+
+  # POST /qr/{qrId}/share - time-limited share link.
+  ShareQrFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Create a time-limited share link for a QR code
+      CodeUri: backend/functions/share_qr/
+      Handler: app.handler
+      Events:
+        Share:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref QrHttpApi
+            Path: /qr/{qrId}/share
+            Method: POST
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub "${QrBucket.Arn}/qr/*"
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource: !GetAtt QrTable.Arn
+
+  # DELETE /qr/{qrId} - delete image from S3 and metadata from DynamoDB.
+  DeleteQrFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Delete a QR code
+      CodeUri: backend/functions/delete_qr/
+      Handler: app.handler
+      Events:
+        Delete:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref QrHttpApi
+            Path: /qr/{qrId}
+            Method: DELETE
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [s3:DeleteObject]
+              Resource: !Sub "${QrBucket.Arn}/qr/*"
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:DeleteItem]
+              Resource: !GetAtt QrTable.Arn
+
+  # GET /stats - counts by type and storage used, for the caller.
+  StatsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Usage statistics for the caller
+      CodeUri: backend/functions/stats/
+      Handler: app.handler
+      Events:
+        Stats:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref QrHttpApi
+            Path: /stats
+            Method: GET
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource: !GetAtt QrTable.Arn
+
+  # Event-driven cleanup: DynamoDB TTL removes an expired record -> stream event ->
+  # this function deletes the image from S3. No API route; not reachable by users.
+  CleanupOnExpireFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Delete S3 images for QR records removed by DynamoDB TTL
+      CodeUri: backend/functions/cleanup_on_expire/
+      Handler: app.handler
+      Events:
+        TtlExpiry:
+          Type: DynamoDB
+          Properties:
+            Stream: !GetAtt QrTable.StreamArn
+            StartingPosition: LATEST
+            BatchSize: 25
+            MaximumRetryAttempts: 3
+            BisectBatchOnFunctionError: true
+            FunctionResponseTypes: [ReportBatchItemFailures]
+            # Only TTL deletions (done by the DynamoDB service itself), not user deletes.
+            FilterCriteria:
+              Filters:
+                - Pattern: '{"eventName":["REMOVE"],"userIdentity":{"type":["Service"],"principalId":["dynamodb.amazonaws.com"]}}'
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [s3:DeleteObject]
+              Resource: !Sub "${QrBucket.Arn}/qr/*"
+        # SAM adds the stream-read permissions for the DynamoDB event automatically.
+
+# ---------------------------------------------------------------------------
+# Outputs: values the frontend config and test scripts need.
+# ---------------------------------------------------------------------------
+Outputs:
+  ApiUrl:
+    Description: Base URL of the HTTP API
+    Value: !Sub "https://${QrHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+  Region:
+    Description: AWS region of this stack
+    Value: !Ref AWS::Region
+  UserPoolId:
+    Description: Cognito User Pool ID
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Description: Cognito app client ID for the web app
+    Value: !Ref UserPoolClient
+  QrBucketName:
+    Description: S3 bucket that stores generated QR images
+    Value: !Ref QrBucket
+  TableName:
+    Description: DynamoDB table with QR metadata
+    Value: !Ref QrTable

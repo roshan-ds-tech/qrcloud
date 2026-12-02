@@ -1,0 +1,34 @@
+# SAM CLI deploy settings. Use:  sam deploy --config-env dev   (or prod)
+# Change `region` here if you chose a region other than ap-south-1 (Mumbai).
+version = 0.1
+
+[default.global.parameters]
+profile = "qrcloud"
+region = "ap-south-1"
+
+[default.build.parameters]
+cached = true
+parallel = true
+
+[default.validate.parameters]
+lint = true
+
+[dev.deploy.parameters]
+stack_name = "qrcloud-dev"
+profile = "qrcloud"
+region = "ap-south-1"
+resolve_s3 = true                    # SAM creates/reuses a bucket for the deployment packages
+capabilities = "CAPABILITY_IAM"      # the stack creates IAM roles for the functions
+confirm_changeset = true             # show what will change and ask before applying
+parameter_overrides = "Stage=dev"
+tags = "Project=QRCloud Stage=dev"
+
+[prod.deploy.parameters]
+stack_name = "qrcloud-prod"
+profile = "qrcloud"
+region = "ap-south-1"
+resolve_s3 = true
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+parameter_overrides = "Stage=prod"
+tags = "Project=QRCloud Stage=prod"

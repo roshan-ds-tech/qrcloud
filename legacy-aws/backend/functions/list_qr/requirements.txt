@@ -1,0 +1,1 @@
+# No extra dependencies: shared code and segno come from the CommonLayer.

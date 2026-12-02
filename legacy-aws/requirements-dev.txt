@@ -1,0 +1,9 @@
+-r requirements.txt
+pytest
+pytest-cov
+ruff
+boto3
+moto[s3,dynamodb]
+# Used only in tests to decode generated PNGs and prove they scan correctly.
+opencv-python-headless
+numpy
