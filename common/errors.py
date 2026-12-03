@@ -42,3 +42,8 @@ class PayloadTooLargeError(AppError):
 class QuotaExceededError(AppError):
     status = 429
     code = "QUOTA_EXCEEDED"
+
+
+class ForbiddenError(AppError):
+    status = 403
+    code = "FORBIDDEN"

@@ -42,6 +42,7 @@ function saveSession(s) {
 
 export function logout() {
   localStorage.removeItem(SESSION_KEY);
+  mePromise = null;
   notify();
 }
 
@@ -55,12 +56,25 @@ async function authToken(grantType, body) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = data.error_description || data.msg || "";
+    if (/banned/i.test(msg)) throw new Error("This account has been suspended. Contact the site admin.");
     throw new Error(/invalid/i.test(msg) ? "That e-mail and password don't match an account." : msg || "Couldn't log in. Try again.");
   }
   saveSession(data);
 }
 
-export const login = (email, password) => authToken("password", { email, password });
+export async function login(email, password) {
+  await authToken("password", { email, password });
+  mePromise = null;
+  // Shows up in the admin activity log; a failure here must not block signing in.
+  api("POST", "/session").catch(() => {});
+}
+
+/** Who am I, and am I an admin? Asked once per session. */
+let mePromise = null;
+export function getMe() {
+  mePromise ??= api("GET", "/me").catch((e) => { mePromise = null; throw e; });
+  return mePromise;
+}
 
 export async function signup(email, password) {
   await api("POST", "/signup", { email, password });

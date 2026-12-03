@@ -29,3 +29,24 @@ values ('qr-codes', 'qr-codes', false, 1048576, array['image/png', 'image/svg+xm
 on conflict (id) do update
   set public = false, file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
+
+-- 4. Activity log for the admin dashboard: one row per thing that happens
+--    (sign-up, sign-in, code made/downloaded/shared/deleted, admin actions, cleanup).
+--    Like qr_codes, only the server can read or write it. Rows older than 90 days
+--    are removed by the daily cleanup job.
+create table if not exists public.activity_log (
+  id          bigint generated always as identity primary key,
+  created_at  timestamptz not null default now(),
+  user_id     uuid,                          -- who did it (null for the cleanup job)
+  email       text not null default '',
+  action      text not null,                 -- e.g. "code.create", "admin.user.ban"
+  target      text not null default '',      -- the code id or user id it was done to
+  detail      jsonb not null default '{}',   -- small extras: type, title, country, ...
+  country     text not null default ''
+);
+
+create index if not exists activity_log_newest on public.activity_log (id desc);
+create index if not exists activity_log_user on public.activity_log (user_id, id desc);
+create index if not exists activity_log_created on public.activity_log (created_at);
+
+alter table public.activity_log enable row level security;

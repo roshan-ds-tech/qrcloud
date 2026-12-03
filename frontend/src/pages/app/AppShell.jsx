@@ -1,11 +1,11 @@
 import clsx from "clsx";
-import { LayoutDashboard, LayoutGrid, LogOut, PenTool, Plus, UserRound } from "lucide-react";
+import { LayoutDashboard, LayoutGrid, LogOut, PenTool, Plus, ShieldCheck, UserRound } from "lucide-react";
 import { motion } from "motion/react";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import Logo from "../../components/Logo";
 import ThemeToggle from "../../components/ThemeToggle";
-import { api, getSession, logout, onSessionChange } from "../../lib/api";
+import { api, getMe, getSession, logout, onSessionChange } from "../../lib/api";
 import { prefetchAppPages } from "../../lib/pages";
 
 export const LIBRARY_LIMIT = 200; // MAX_ITEMS_PER_USER on the server
@@ -60,6 +60,7 @@ function PageSkeleton() {
 export default function AppShell() {
   const [session, setSession] = useState(getSession);
   const [stats, setStats] = useState(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   useEffect(() => onSessionChange(setSession), []);
@@ -68,6 +69,7 @@ export default function AppShell() {
   const refreshStats = useCallback(() => api("GET", "/stats").then(setStats).catch(() => {}), []);
   useEffect(() => { if (session) refreshStats(); }, [session, refreshStats]);
   useEffect(prefetchAppPages, []);
+  useEffect(() => { if (session) getMe().then((me) => setIsAdmin(me.isAdmin)).catch(() => {}); }, [session]);
 
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   const current = NAV.find((n) => (n.end ? location.pathname === n.to : location.pathname.startsWith(n.to))) ?? NAV[0];
@@ -99,6 +101,12 @@ export default function AppShell() {
           ))}
         </nav>
         <div className="mt-auto space-y-3">
+          {isAdmin && (
+            <Link to="/admin" className="group flex items-center gap-3 rounded-2xl bg-black p-3 text-white transition-transform hover:-translate-y-0.5">
+              <span className="grid size-9 place-items-center rounded-xl bg-signal text-black"><ShieldCheck className="size-[18px]" /></span>
+              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Admin console</span><span className="block text-xs text-white/55">Users, codes, activity</span></span>
+            </Link>
+          )}
           <StorageMeter stats={stats} />
           <div className="flex items-center gap-3 rounded-2xl p-2">
             <Avatar email={session.email} />
@@ -124,6 +132,7 @@ export default function AppShell() {
               </p>
             </div>
             <div className="flex items-center gap-2">
+              {isAdmin && <Link to="/admin" className="grid size-10 place-items-center rounded-full bg-black text-signal lg:hidden" aria-label="Admin console"><ShieldCheck className="size-[18px]" /></Link>}
               <ThemeToggle />
               <Link to="/app/account" className="lg:hidden" aria-label="Account"><Avatar email={session.email} /></Link>
             </div>

@@ -7,7 +7,8 @@ from common.errors import UnauthorizedError
 
 ALICE = "11111111-1111-1111-1111-111111111111"
 BOB = "22222222-2222-2222-2222-222222222222"
-TOKENS = {"token-alice-0000000": ALICE, "token-bob-000000000": BOB}
+ADMIN = "33333333-3333-3333-3333-333333333333"
+TOKENS = {"token-alice-0000000": ALICE, "token-bob-000000000": BOB, "token-admin-000000": ADMIN}
 
 
 class FakeCloud:
@@ -17,16 +18,107 @@ class FakeCloud:
         self.files: dict[str, bytes] = {}
         self.rows: dict[str, dict] = {}
         self.users: list[str] = []
+        self.accounts: dict[str, dict] = {
+            ALICE: {
+                "id": ALICE,
+                "email": "alice@example.com",
+                "created_at": "2026-12-01T10:00:00Z",
+            },
+            BOB: {"id": BOB, "email": "bob@example.com", "created_at": "2026-12-02T10:00:00Z"},
+            ADMIN: {
+                "id": ADMIN,
+                "email": "admin@example.com",
+                "app_metadata": {"role": "admin"},
+                "created_at": "2026-11-01T10:00:00Z",
+            },
+        }
+        self.events: list[dict] = []
         self.fail_insert = False
 
-    def user_id_from_token(self, token):
-        if token not in TOKENS:
+    def user_from_token(self, token):
+        if token not in TOKENS or TOKENS[token] not in self.accounts:
             raise UnauthorizedError("Your session has expired. Please log in again.")
-        return TOKENS[token]
+        return self.accounts[TOKENS[token]]
 
     def create_user(self, email, password):
         self.users.append(email)
-        return {"id": "new"}
+        user_id = f"44444444-4444-4444-4444-{len(self.users):012d}"
+        self.accounts[user_id] = {
+            "id": user_id,
+            "email": email,
+            "created_at": "2026-12-03T00:00:00Z",
+        }
+        return self.accounts[user_id]
+
+    # --- activity log + admin
+    def log_event(self, rows):
+        for r in rows:
+            self.events.append(
+                {**r, "id": len(self.events) + 1, "created_at": "2026-12-03T09:00:00Z"}
+            )
+
+    def activity_page(self, limit, before_id=None, action=None, user_id=None):
+        rows = sorted(self.events, key=lambda e: e["id"], reverse=True)
+        if before_id:
+            rows = [e for e in rows if e["id"] < before_id]
+        if action:
+            rows = [e for e in rows if e["action"].startswith(action)]
+        if user_id:
+            rows = [e for e in rows if user_id in (e["user_id"], e["target"])]
+        return rows[:limit]
+
+    def activity_since(self, since, limit=10000):
+        return list(self.events)
+
+    def delete_old_activity(self, before):
+        pass
+
+    def list_users(self):
+        return list(self.accounts.values())
+
+    def get_user(self, user_id):
+        return self.accounts.get(user_id)
+
+    def update_user(self, user_id, changes):
+        user = self.accounts[user_id]
+        if "ban_duration" in changes:
+            user["banned_until"] = (
+                None if changes["ban_duration"] == "none" else "2126-01-01T00:00:00Z"
+            )
+        if "app_metadata" in changes:
+            user["app_metadata"] = changes["app_metadata"]
+        return user
+
+    def delete_user(self, user_id):
+        del self.accounts[user_id]
+
+    def all_codes(self, select, limit=20000):
+        return list(self.rows.values())
+
+    def codes_page(self, limit, before_id, type_, user_id, search):
+        rows = sorted(self.rows.values(), key=lambda r: r["id"], reverse=True)
+        rows = [
+            r
+            for r in rows
+            if (not type_ or r["type"] == type_)
+            and (not user_id or r["user_id"] == user_id)
+            and (not before_id or r["id"] < before_id)
+            and (not search or search.lower() in (r["title"] + r["payload_preview"]).lower())
+        ]
+        return rows[:limit]
+
+    def get_any(self, qr_id):
+        return self.rows.get(qr_id)
+
+    def get_many(self, ids):
+        return [self.rows[i] for i in ids if i in self.rows]
+
+    def paths_for_user(self, user_id):
+        return [r["storage_path"] for r in self.rows.values() if r["user_id"] == user_id]
+
+    def delete_rows_for_user(self, user_id):
+        for k in [k for k, r in self.rows.items() if r["user_id"] == user_id]:
+            del self.rows[k]
 
     def upload(self, path, data, content_type):
         self.files[path] = data
@@ -273,3 +365,123 @@ def test_website_is_served_with_deep_links(client, tmp_path, monkeypatch):
     assert asset.data == b"console.log(1)" and "immutable" in asset.headers["Cache-Control"]
     assert b"id=root" in client.get("/../app.py").data  # no escaping the folder
     assert client.get("/api/nope").json["error"]["code"] == "NOT_FOUND"
+
+
+# ------------------------------------------------------------------- admin
+
+ADMIN_AUTH = {"Authorization": "Bearer token-admin-000000"}
+
+
+def test_me_says_who_is_admin(client):
+    assert client.get("/api/me", headers=auth()).json["isAdmin"] is False
+    assert client.get("/api/me", headers=ADMIN_AUTH).json["isAdmin"] is True
+
+
+def test_admin_routes_are_admins_only(client):
+    for method, path in [
+        ("get", "/api/admin/overview"),
+        ("get", "/api/admin/users"),
+        ("get", "/api/admin/codes"),
+        ("get", "/api/admin/activity"),
+        ("post", "/api/admin/cleanup"),
+        ("delete", f"/api/admin/users/{BOB}"),
+    ]:
+        assert getattr(client, method)(path, headers=auth()).status_code == 403, path
+        assert getattr(client, method)(path).status_code == 401, path
+
+
+def test_actions_are_logged(client, cloud):
+    qr_id = make_qr(client).json["qrId"]
+    client.get(f"/api/qr/{qr_id}?download=1", headers=auth())
+    client.post(f"/api/qr/{qr_id}/share", json={"minutes": 30}, headers=auth())
+    client.post(
+        "/api/session", headers=auth(), environ_base={"HTTP_USER_AGENT": "x Chrome/1 Mac OS"}
+    )
+    client.delete(f"/api/qr/{qr_id}", headers=auth())
+    actions = [e["action"] for e in cloud.events]
+    assert actions == ["code.create", "code.download", "code.share", "account.login", "code.delete"]
+    assert cloud.events[0]["email"] == "alice@example.com" and cloud.events[0]["target"] == qr_id
+    assert cloud.events[3]["detail"]["device"] == "Chrome on Mac"
+    feed = client.get("/api/admin/activity?action=code.", headers=ADMIN_AUTH).json["items"]
+    assert [e["action"] for e in feed] == [
+        "code.delete",
+        "code.share",
+        "code.download",
+        "code.create",
+    ]
+
+
+def test_admin_overview_and_users(client):
+    make_qr(client)
+    make_qr(client, token="token-bob-000000000")
+    make_qr(client, token="token-bob-000000000")
+    body = client.get("/api/admin/overview?tz=-330", headers=ADMIN_AUTH).json
+    assert body["totals"]["users"] == 3 and body["totals"]["codes"] == 3
+    assert len(body["days"]) == 30 and len(body["heatmap"]) == 7
+    assert body["topUsers"][0] == {"id": BOB, "email": "bob@example.com", "codes": 2}
+    users = {
+        u["email"]: u for u in client.get("/api/admin/users", headers=ADMIN_AUTH).json["items"]
+    }
+    assert users["bob@example.com"]["codes"] == 2 and users["admin@example.com"]["isAdmin"]
+
+
+def test_admin_sees_all_codes_and_one_user(client):
+    make_qr(client)
+    make_qr(client, token="token-bob-000000000")
+    items = client.get("/api/admin/codes", headers=ADMIN_AUTH).json["items"]
+    assert {i["ownerEmail"] for i in items} == {"alice@example.com", "bob@example.com"}
+    assert client.get("/api/admin/codes?type=nope", headers=ADMIN_AUTH).status_code == 400
+    detail = client.get(f"/api/admin/users/{BOB}", headers=ADMIN_AUTH).json
+    assert detail["user"]["codes"] == 1 and detail["codes"][0]["userId"] == BOB
+    assert client.get("/api/admin/users/not-a-uuid", headers=ADMIN_AUTH).status_code == 404
+
+
+def test_admin_suspend_blocks_the_user(client, cloud):
+    resp = client.patch(f"/api/admin/users/{BOB}", json={"banned": True}, headers=ADMIN_AUTH)
+    assert resp.status_code == 200 and resp.json["banned"] is True
+    assert client.get("/api/qr", headers=auth("token-bob-000000000")).status_code == 403
+    client.patch(f"/api/admin/users/{BOB}", json={"banned": False}, headers=ADMIN_AUTH)
+    assert client.get("/api/qr", headers=auth("token-bob-000000000")).status_code == 200
+    assert [e["action"] for e in cloud.events] == ["admin.user.suspend", "admin.user.restore"]
+
+
+def test_admin_cannot_lock_themselves_out(client):
+    for body in ({"banned": True}, {"admin": False}):
+        assert (
+            client.patch(f"/api/admin/users/{ADMIN}", json=body, headers=ADMIN_AUTH).status_code
+            == 400
+        )
+    assert client.delete(f"/api/admin/users/{ADMIN}", headers=ADMIN_AUTH).status_code == 400
+
+
+def test_admin_promote_and_password(client):
+    resp = client.patch(f"/api/admin/users/{ALICE}", json={"admin": True}, headers=ADMIN_AUTH)
+    assert resp.json["isAdmin"] is True
+    assert client.get("/api/admin/users", headers=auth()).status_code == 200
+    bad = client.patch(f"/api/admin/users/{BOB}", json={"password": "short"}, headers=ADMIN_AUTH)
+    assert bad.status_code == 400
+
+
+def test_admin_delete_user_removes_everything(client, cloud):
+    make_qr(client, token="token-bob-000000000")
+    assert client.delete(f"/api/admin/users/{BOB}", headers=ADMIN_AUTH).status_code == 204
+    assert BOB not in cloud.accounts and not cloud.rows and not cloud.files
+
+
+def test_admin_bulk_delete_codes(client, cloud):
+    ids = [make_qr(client).json["qrId"], make_qr(client, token="token-bob-000000000").json["qrId"]]
+    resp = client.post("/api/admin/codes/delete", json={"ids": ids}, headers=ADMIN_AUTH)
+    assert resp.json == {"deleted": 2} and not cloud.rows and not cloud.files
+    assert (
+        client.post("/api/admin/codes/delete", json={"ids": ["x"]}, headers=ADMIN_AUTH).status_code
+        == 400
+    )
+
+
+def test_admin_create_user(client):
+    resp = client.post(
+        "/api/admin/users",
+        json={"email": "New@Example.com", "password": "longenough1"},
+        headers=ADMIN_AUTH,
+    )
+    assert resp.status_code == 201 and resp.json["email"] == "new@example.com"
