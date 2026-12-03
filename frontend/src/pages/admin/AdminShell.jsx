@@ -72,7 +72,7 @@ function CommandPalette({ open, onClose }) {
               <input
                 autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey}
                 placeholder="Jump to a page, find a user by e-mail, search codes"
-                className="h-14 flex-1 bg-transparent text-[15px] placeholder:text-faint focus:outline-none"
+                className="h-14 flex-1 bg-transparent text-[15px] placeholder:text-faint focus:outline-none focus-visible:outline-none"
                 role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-activedescendant={`cmdk-${active}`}
               />
               <kbd className="rounded-md border border-line px-1.5 py-0.5 font-mono text-[11px] text-faint">Esc</kbd>

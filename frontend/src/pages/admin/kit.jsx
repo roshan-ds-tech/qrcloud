@@ -140,7 +140,7 @@ export function regionName(code) {
 
 export function Panel({ title, sub, action, className, children, bodyClass }) {
   return (
-    <section className={clsx("admin-in rounded-[24px] border border-line bg-surface", className)}>
+    <section className={clsx("admin-in min-w-0 rounded-[24px] border border-line bg-surface", className)}>
       {(title || action) && (
         <header className="flex items-start justify-between gap-4 px-5 pt-5 sm:px-6">
           <div>
