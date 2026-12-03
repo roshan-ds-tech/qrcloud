@@ -232,7 +232,7 @@ export default function AdminShell() {
       </div>
 
       {/* bottom tabs on phones/tablets */}
-      <nav aria-label="Admin" className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-5 rounded-full bg-black p-1.5 shadow-lift lg:hidden">
+      <nav aria-label="Admin" className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-5 rounded-full bg-black p-1.5 shadow-lift ring-1 ring-white/10 lg:hidden">
         {NAV.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => clsx("flex flex-col items-center gap-0.5 rounded-full py-1.5 text-[10px] font-semibold", isActive ? "bg-signal text-black" : "text-white/60")}>
             <n.icon className="size-[18px]" /> {n.label}
